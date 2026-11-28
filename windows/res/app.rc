@@ -1,0 +1,29 @@
+#include <winver.h>
+#include "version.h"
+
+1 ICON "AnyWheel.ico"
+101 RCDATA "index.html"
+
+VS_VERSION_INFO VERSIONINFO
+ FILEVERSION AW_VMAJ,AW_VMIN,AW_VPAT,0
+ PRODUCTVERSION AW_VMAJ,AW_VMIN,AW_VPAT,0
+ FILEOS VOS_NT_WINDOWS32
+ FILETYPE VFT_APP
+BEGIN
+  BLOCK "StringFileInfo"
+  BEGIN
+    BLOCK "040904B0"
+    BEGIN
+      VALUE "FileDescription", "AnyWheel - wheel bridge for Forza Horizon 6"
+      VALUE "ProductName", "AnyWheel"
+      VALUE "FileVersion", AW_VERSION
+      VALUE "ProductVersion", AW_VERSION
+      VALUE "InternalName", "AnyWheel"
+      VALUE "OriginalFilename", "AnyWheel.exe"
+    END
+  END
+  BLOCK "VarFileInfo"
+  BEGIN
+    VALUE "Translation", 0x409, 1200
+  END
+END

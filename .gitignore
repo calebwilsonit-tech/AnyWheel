@@ -1,0 +1,16 @@
+# build output
+dist/
+windows/app/
+windows/obj/
+android/build/
+
+# third-party SDK (fetched by windows/get-sdk.ps1)
+windows/sdk/
+
+# local settings, logs and secrets - never commit
+*.ini
+*.log
+*.jks
+*.keystore
+keystore-password.txt
+*.idsig

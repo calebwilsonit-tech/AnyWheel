@@ -1,0 +1,418 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b0d11">
+<title>AnyWheel</title>
+<style>
+:root{--bg:#0f1115;--side:#0b0d11;--card:#171a21;--card2:#1f232c;--border:#262b36;--text:#e9ecf1;--muted:#8b93a4;--dim:#5b6375;
+--accent:#ff6a2b;--accent2:#ff3d3d;--green:#2bd67b;--red:#ff4d4f;--yellow:#f5b83d;--blue:#3d9bff;--r:16px}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);color:var(--text);font:15px/1.4 "Segoe UI",Roboto,system-ui,sans-serif;overscroll-behavior:none}
+body{padding-bottom:calc(76px + env(safe-area-inset-bottom))}
+button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
+.hidden{display:none!important}
+header{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:12px;padding:14px 16px;background:rgba(11,13,17,.92);backdrop-filter:blur(10px);border-bottom:1px solid var(--border)}
+header .brand{font-weight:600;font-size:18px}
+header .sub{font-size:12px;color:var(--muted)}
+header .conn{margin-left:auto;display:flex;align-items:center;gap:8px;font-size:12px;color:var(--muted)}
+.dot{width:9px;height:9px;border-radius:50%;background:var(--dim);box-shadow:0 0 0 4px rgba(91,99,117,.18);flex:none}
+.dot.g{background:var(--green);box-shadow:0 0 0 4px rgba(43,214,123,.18)} .dot.r{background:var(--red);box-shadow:0 0 0 4px rgba(255,77,79,.18)}
+.dot.y{background:var(--yellow);box-shadow:0 0 0 4px rgba(245,184,61,.18)} .dot.a{background:var(--accent);box-shadow:0 0 0 4px rgba(255,106,43,.2)}
+main{padding:14px 14px 0;max-width:640px;margin:0 auto}
+h1{font-size:24px;font-weight:600;margin:6px 4px 2px} .lead{color:var(--muted);margin:0 4px 14px;font-size:14px}
+.card{background:var(--card);border:1px solid var(--border);border-radius:var(--r);padding:16px;margin-bottom:12px}
+.card h2{font-size:15px;font-weight:600;margin:0 0 12px}
+.row{display:flex;align-items:center;gap:10px;min-height:38px}
+.row .k{color:var(--muted);flex:1} .row .v{text-align:right}
+.btn{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;height:50px;border-radius:12px;background:var(--card2);border:1px solid var(--border);font-weight:600}
+.btn.p{background:linear-gradient(135deg,var(--accent),var(--accent2));border:0;color:#fff}
+.btn.ghost{background:transparent;border:0;color:var(--muted);font-weight:400}
+.btn:disabled{opacity:.45}
+.btn:active{transform:scale(.98)}
+.power{display:flex;flex-direction:column;align-items:center;padding:24px 16px 16px}
+.pbtn{width:150px;height:150px;border-radius:50%;border:4px solid var(--dim);background:var(--bg);display:grid;place-items:center;transition:.2s}
+.pbtn svg{width:58px;height:58px;stroke:var(--dim);transition:.2s}
+.pbtn.on{border-color:var(--green);box-shadow:0 0 0 8px rgba(43,214,123,.12),0 0 0 18px rgba(43,214,123,.06),0 0 40px rgba(43,214,123,.25)}
+.pbtn.on svg{stroke:var(--green)} .pbtn.busy{opacity:.6}
+.pstate{font-size:20px;font-weight:600;margin-top:16px} .phint{color:var(--muted);font-size:13px}
+.bar{height:10px;border-radius:5px;background:var(--card2);position:relative;overflow:hidden;flex:1}
+.bar i{position:absolute;top:0;bottom:0;left:0;border-radius:5px}
+.bar.c i{left:50%} .bar.c:after{content:"";position:absolute;left:50%;top:-3px;bottom:-3px;width:2px;background:var(--muted)}
+.axis{display:flex;align-items:center;gap:10px;margin:10px 0} .axis span{width:70px;color:var(--muted);font-size:13px} .axis b{width:46px;text-align:right;font-weight:400;font-size:13px}
+.chips{display:flex;flex-wrap:wrap;gap:5px;margin-top:12px}
+.chip{min-width:26px;height:24px;border-radius:7px;background:var(--card2);color:var(--muted);font-size:11px;display:grid;place-items:center;padding:0 5px}
+.chip.on{background:var(--accent);color:#fff}
+.slider{-webkit-appearance:none;appearance:none;width:100%;height:30px;background:transparent;margin:6px 0 4px}
+.slider::-webkit-slider-runnable-track{height:6px;border-radius:3px;background:linear-gradient(90deg,var(--accent),var(--accent2)) 0/var(--p,50%) 100% no-repeat,var(--card2)}
+.slider::-webkit-slider-thumb{-webkit-appearance:none;width:24px;height:24px;border-radius:50%;background:#fff;margin-top:-9px;box-shadow:0 0 0 6px rgba(255,106,43,.2)}
+.val{color:var(--accent);font-weight:600}
+.toggle{width:50px;height:28px;border-radius:14px;background:var(--card2);border:1px solid var(--border);position:relative;flex:none;transition:.2s}
+.toggle:after{content:"";position:absolute;width:22px;height:22px;border-radius:50%;background:#fff;top:2px;left:2px;transition:.2s}
+.toggle.on{background:var(--accent);border-color:var(--accent)} .toggle.on:after{left:24px}
+.seg{display:flex;background:var(--bg);border:1px solid var(--border);border-radius:12px;padding:4px;gap:4px}
+.seg button{flex:1;height:40px;border-radius:9px;color:var(--muted);font-size:14px}
+.seg button.on{background:var(--card2);color:var(--text);font-weight:600;box-shadow:inset 0 0 0 1px rgba(255,106,43,.6)}
+.small{font-size:13px;color:var(--muted)} .tiny{font-size:12px;color:var(--dim)}
+.warn{background:rgba(245,184,61,.12);color:var(--yellow);border-radius:10px;padding:10px 12px;font-size:13px;margin-top:10px}
+.blist{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.bitem{display:flex;align-items:center;gap:8px;padding:8px;border-radius:10px;background:transparent;border:1px solid transparent;text-align:left;min-width:0}
+.bitem.sel{background:var(--card2);border-color:rgba(255,106,43,.7)}
+.bitem .t{font-size:13px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bitem .t.m{color:var(--accent)} .bitem .t.off{color:var(--dim)}
+.opt{display:flex;align-items:center;gap:12px;width:100%;padding:12px;border-radius:12px;background:var(--bg);border:1px solid var(--border);margin-bottom:8px;text-align:left}
+.opt.on{border-color:var(--accent);background:var(--card2)} .opt .rd{width:12px;height:12px;border-radius:50%;background:var(--dim);flex:none} .opt.on .rd{background:var(--accent)}
+.stepper{display:flex;align-items:center;gap:10px;margin:4px 0 10px 24px}
+.stepper button{width:40px;height:36px;border-radius:9px;background:var(--card2);border:1px solid var(--border);font-size:18px}
+.stepper b{width:40px;text-align:center;color:var(--accent)}
+select{width:100%;height:44px;border-radius:10px;background:var(--bg);color:var(--text);border:1px solid var(--border);padding:0 10px;font:inherit}
+input.field{width:100%;height:52px;border-radius:12px;background:var(--bg);color:var(--text);border:1px solid var(--border);padding:0 14px;font:inherit;font-size:16px}
+input.pin{font-size:30px;letter-spacing:12px;text-align:center;font-weight:600;color:var(--accent)}
+nav{position:fixed;left:0;right:0;bottom:0;z-index:5;display:flex;background:rgba(11,13,17,.96);backdrop-filter:blur(10px);border-top:1px solid var(--border);padding-bottom:env(safe-area-inset-bottom)}
+nav button{flex:1;height:64px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;color:var(--muted);font-size:11px}
+nav button svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:1.8}
+nav button.on{color:var(--accent)}
+.pc{display:flex;align-items:center;gap:12px;width:100%;padding:14px;border-radius:12px;background:var(--card2);border:1px solid var(--border);margin-bottom:8px;text-align:left}
+.toast{position:fixed;left:50%;bottom:calc(90px + env(safe-area-inset-bottom));transform:translateX(-50%);background:#282d38;border:1px solid var(--border);padding:12px 18px;border-radius:12px;font-size:14px;z-index:9;max-width:90%;text-align:center;transition:opacity .3s}
+.center{text-align:center}
+.spin{width:18px;height:18px;border:2px solid var(--dim);border-top-color:var(--accent);border-radius:50%;animation:s 1s linear infinite;display:inline-block;vertical-align:middle}
+@keyframes s{to{transform:rotate(360deg)}}
+</style>
+</head>
+<body>
+<header>
+  <svg id="logo" width="38" height="38" viewBox="0 0 100 100" aria-hidden="true">
+    <defs><linearGradient id="tg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#262c3c"/><stop offset="1" stop-color="#0c0e14"/></linearGradient>
+    <linearGradient id="og" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ff8a2e"/><stop offset="1" stop-color="#ff3b30"/></linearGradient></defs>
+    <rect x="0" y="0" width="100" height="100" rx="23" fill="url(#tg)"/>
+    <path d="M 18.6 42 A 40 40 0 0 1 80 37" fill="none" stroke="rgba(255,160,70,.75)" stroke-width="3.2" stroke-linecap="round"/>
+    <circle cx="50" cy="52" r="30" fill="none" stroke="url(#og)" stroke-width="8.5"/>
+    <path d="M41.5 52H20M58.5 52H80M50 60.5V82" stroke="url(#og)" stroke-width="7.5" stroke-linecap="round"/>
+    <circle cx="50" cy="52" r="10.6" fill="#ff622e"/><circle cx="50" cy="52" r="4.7" fill="#14161e"/>
+    <rect x="46.5" y="16.7" width="7" height="10.6" rx="2" fill="#f5f7fa"/>
+  </svg>
+  <div><div class="brand">AnyWheel</div><div class="sub" id="pcname">Not connected</div></div>
+  <div class="conn"><span id="conntext">offline</span><span class="dot" id="conndot"></span></div>
+</header>
+
+<main>
+<!-- ============ CONNECT ============ -->
+<section id="v-connect" class="hidden">
+  <h1>Connect to your PC</h1>
+  <p class="lead">Turn on <b>Phone remote</b> in AnyWheel on your PC (Phone page). Your phone must be on the same Wi-Fi.</p>
+  <div class="card" id="findcard">
+    <h2>PCs on your network</h2>
+    <div id="pclist"><p class="small">Tap Find my PC to search.</p></div>
+    <button class="btn p" id="findbtn">Find my PC</button>
+  </div>
+  <div class="card">
+    <h2>Or enter the address</h2>
+    <input class="field" id="addr" placeholder="192.168.1.20:47800" inputmode="url" autocomplete="off">
+    <div style="height:10px"></div>
+    <button class="btn" id="addrbtn">Use this address</button>
+  </div>
+</section>
+
+<!-- ============ PIN ============ -->
+<section id="v-pin" class="hidden">
+  <h1>Pairing code</h1>
+  <p class="lead">Enter the 6-digit code shown on the PC's <b>Phone</b> page.</p>
+  <div class="card">
+    <input class="field pin" id="pin" maxlength="6" inputmode="numeric" pattern="[0-9]*" autocomplete="one-time-code">
+    <p class="small center" id="pinerr" style="color:var(--red);min-height:20px"></p>
+    <button class="btn p" id="pinbtn">Connect</button>
+    <button class="btn ghost" id="pinback">Choose another PC</button>
+  </div>
+</section>
+
+<!-- ============ DRIVE ============ -->
+<section id="v-drive" class="hidden tab">
+  <div class="card power">
+    <button class="pbtn" id="power" aria-label="Bridge power"><svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round"><path d="M12 3v8"/><path d="M6.3 6.8a8 8 0 1 0 11.4 0"/></svg></button>
+    <div class="pstate" id="pstate">BRIDGE OFF</div><div class="phint" id="phint">Tap to turn on</div>
+    <div style="height:16px"></div>
+    <button class="btn p" id="launch">Launch Forza Horizon 6</button>
+  </div>
+  <div class="card"><h2>System</h2><div id="status"></div>
+    <div class="row" style="margin-top:6px;border-top:1px solid var(--border);padding-top:8px"><span class="k" style="color:var(--text)">Turn off when FH6 closes</span><button class="toggle" id="autooff"></button></div>
+  </div>
+  <div class="card"><h2>Live input</h2><div id="live"></div><div class="chips" id="chips"></div></div>
+</section>
+
+<!-- ============ FEEL ============ -->
+<section id="v-feel" class="hidden tab">
+  <h1>Force feedback</h1><p class="lead">Start low on a direct-drive base, then raise it while driving.</p>
+  <div class="card"><h2>Feel</h2>
+    <div class="row"><span class="k" style="color:var(--text)">Strength</span><span class="val" id="strv">25%</span></div>
+    <input type="range" class="slider" id="str" min="0" max="100">
+    <div class="row"><span class="k" style="color:var(--text)">Road detail</span><span class="val" id="roadv">50%</span></div>
+    <input type="range" class="slider" id="road" min="0" max="100">
+    <div class="row"><div style="flex:1"><div>Reverse direction</div><div class="tiny">If the wheel pushes into corners</div></div><button class="toggle" id="invert"></button></div>
+  </div>
+  <div class="card"><h2>Source</h2>
+    <div class="seg" id="mode"><button data-v="0">Auto</button><button data-v="1">FH6's own</button><button data-v="2">Generated</button></div>
+    <p class="small" id="modedesc"></p>
+  </div>
+  <div class="card"><h2>Safety</h2><div class="row"><span class="dot" id="safedot"></span><span id="safetext" style="flex:1"></span></div>
+    <button class="btn hidden" id="rearm" style="margin-top:8px">Re-arm force feedback</button></div>
+</section>
+
+<!-- ============ CONTROLS ============ -->
+<section id="v-controls" class="hidden tab">
+  <h1>Controls</h1><p class="lead">Axes and the mapping helper for binding controls in FH6.</p>
+  <div class="card"><h2>Wheel &amp; pedals</h2><div id="axes"></div><p class="tiny">Run the setup wizard on the PC to change axes.</p></div>
+  <div class="card"><h2>Mapping helper</h2>
+    <p class="small">While binding a control in FH6, pick it here: only that control moves, the rest are held still.</p>
+    <div class="seg" id="helper"><button data-v="0">Off</button><button data-v="1">Steer</button><button data-v="2">Gas</button><button data-v="3">Brake</button><button data-v="4">Clutch</button></div>
+    <div class="warn hidden" id="helperwarn">Set this back to Off before driving.</div>
+  </div>
+</section>
+
+<!-- ============ BUTTONS ============ -->
+<section id="v-buttons" class="hidden tab">
+  <h1>Buttons</h1><p class="lead">Press a wheel button to jump to it, then choose what it sends.</p>
+  <div class="card" id="editor"></div>
+  <div class="card"><h2>Wheel inputs</h2><div class="blist" id="blist"></div></div>
+</section>
+
+<!-- ============ APP ============ -->
+<section id="v-app" class="hidden tab">
+  <h1>App</h1><p class="lead">Versions, updates and connection.</p>
+  <div class="card"><h2>Phone app</h2>
+    <div class="row"><span class="k">Installed</span><span class="v" id="appver">-</span></div>
+    <div class="row"><span class="k">Latest on GitHub</span><span class="v" id="appnew">-</span></div>
+    <button class="btn" id="appupd" style="margin-top:8px">Check for updates</button>
+  </div>
+  <div class="card"><h2>PC app</h2>
+    <div class="row"><span class="k">PC</span><span class="v" id="pcn">-</span></div>
+    <div class="row"><span class="k">AnyWheel on PC</span><span class="v" id="pcver">-</span></div>
+    <div class="row"><span class="k">Update</span><span class="v" id="pcupd">-</span></div>
+    <button class="btn hidden" id="pcupdbtn" style="margin-top:8px">Install PC update</button>
+  </div>
+  <div class="card"><button class="btn" id="disconnect">Disconnect / choose another PC</button></div>
+  <p class="tiny center">AnyWheel · github.com/calebwilsonit-tech/AnyWheel</p>
+</section>
+</main>
+
+<nav id="nav" class="hidden">
+  <button data-tab="drive" class="on"><svg viewBox="0 0 24 24"><path d="M12 3v8"/><path d="M6.3 6.8a8 8 0 1 0 11.4 0"/></svg>Drive</button>
+  <button data-tab="feel"><svg viewBox="0 0 24 24"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg>Feel</button>
+  <button data-tab="controls"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 12h8M12 12H4M12 12v8"/></svg>Controls</button>
+  <button data-tab="buttons"><svg viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="12" rx="3"/><path d="M8 12h.01M12 12h.01M16 12h.01"/></svg>Buttons</button>
+  <button data-tab="app"><svg viewBox="0 0 24 24"><rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/></svg>App</button>
+</nav>
+<div class="toast hidden" id="toast"></div>
+
+<script>
+"use strict";
+const REPO = "calebwilsonit-tech/AnyWheel";
+const APK = "https://github.com/" + REPO + "/releases/latest/download/AnyWheel.apk";
+const N = window.AnyWheelNative || null;           // present inside the Android app
+const SERVED = location.protocol.startsWith("http"); // page served by the PC itself
+const $ = id => document.getElementById(id);
+let base = SERVED ? location.origin : (localStorage.getItem("aw_base") || "");
+let pin = localStorage.getItem("aw_pin_" + base) || "";
+let S = null, tab = "drive", sel = 0, timer = null, fails = 0, busy = false, lastPhys = "";
+
+function show(view) {
+  document.querySelectorAll("main > section").forEach(s => s.classList.add("hidden"));
+  $("v-" + view).classList.remove("hidden");
+  $("nav").classList.toggle("hidden", !["drive","feel","controls","buttons","app"].includes(view));
+}
+function toast(t) { const e = $("toast"); e.textContent = t; e.classList.remove("hidden"); e.style.opacity = 1; clearTimeout(e._t); e._t = setTimeout(() => { e.style.opacity = 0; setTimeout(() => e.classList.add("hidden"), 300); }, 2600); }
+function setConn(state, text) { const d = $("conndot"); d.className = "dot " + state; $("conntext").textContent = text; }
+function esc(s) { return String(s).replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c])); }
+
+async function api(path, params) {
+  const q = new URLSearchParams(Object.assign({ pin }, params || {}));
+  const ctl = new AbortController(); const to = setTimeout(() => ctl.abort(), 4000);
+  try {
+    const r = await fetch(base + path + "?" + q, { signal: ctl.signal, cache: "no-store" });
+    const j = await r.json().catch(() => ({}));
+    if (r.status === 403) throw Object.assign(new Error("pin"), { pin: true });
+    if (r.status === 429) throw new Error("Too many wrong codes - wait a minute");
+    if (!r.ok) throw new Error(j.error || ("HTTP " + r.status));
+    return j;
+  } finally { clearTimeout(to); }
+}
+async function act(a, v) { try { busy = true; S = await api("/api/do", { a, v: v ?? "" }); render(); } catch (e) { toast(e.message); } finally { busy = false; } }
+let setT = {};
+function setv(k, v, extra) {      // debounced setter
+  clearTimeout(setT[k]);
+  setT[k] = setTimeout(async () => { try { S = await api("/api/set", Object.assign({ k, v }, extra || {})); render(); } catch (e) { toast(e.message); } }, k === "strength" || k === "road" ? 150 : 0);
+}
+
+async function poll() {
+  if (document.hidden || !base || !pin) return;
+  try { const s = await api("/api/state"); fails = 0; if (!busy) { S = s; render(); } setConn("g", "connected"); }
+  catch (e) {
+    if (e.pin) { stopPoll(); $("pinerr").textContent = "That code didn't work - check the PC."; show("v-pin".slice(2)); return; }
+    if (++fails > 2) setConn("r", "reconnecting...");
+  }
+}
+function startPoll() { stopPoll(); poll(); timer = setInterval(poll, 300); }
+function stopPoll() { if (timer) clearInterval(timer); timer = null; }
+
+// ------------------------------------------------------------ rendering
+const SRC_NAMES = ["-", "From FH6", "Generated from telemetry", "Basic centring"];
+const MODE_DESC = ["Uses FH6's force feedback when it sends real forces, otherwise generates it from Data Out telemetry.",
+  "Only what FH6 sends. Can be very light if FH6 doesn't fully support the virtual wheel.",
+  "Always build force feedback from telemetry: weight, grip loss, bumps, kerbs and impacts."];
+const POV = ["↑", "→", "↓", "←"], POVN = ["D-pad Up", "D-pad Right", "D-pad Down", "D-pad Left"];
+function srcList() { const n = S ? S.wheelButtons : 24, a = []; for (let i = 0; i < n; i++) a.push(i); for (let i = 0; i < 4; i++) a.push(32 + i); return a; }
+const srcShort = i => i < 32 ? String(i + 1) : POV[i - 32], srcName = i => i < 32 ? "Button " + (i + 1) : POVN[i - 32];
+
+function statusRow(label, value, cls) { return `<div class="row"><span class="dot ${cls}"></span><span class="k">${label}</span><span class="v">${esc(value)}</span></div>`; }
+function bar(label, v, color, centered) {
+  const w = centered ? Math.abs(v) * 50 : v * 100, left = centered ? (v < 0 ? 50 - w : 50) : 0;
+  const txt = centered ? (v >= 0 ? "+" : "") + Math.round(v * 100) + "%" : Math.round(v * 100) + "%";
+  return `<div class="axis"><span>${label}</span><div class="bar${centered ? " c" : ""}"><i style="left:${left}%;width:${Math.max(w, 1)}%;background:${color}"></i></div><b>${txt}</b></div>`;
+}
+function render() {
+  if (!S) return;
+  $("pcname").textContent = S.pc + " • v" + S.version;
+  // drive
+  const p = $("power"); p.classList.toggle("on", S.bridge);
+  $("pstate").textContent = S.bridge ? "BRIDGE ON" : "BRIDGE OFF"; $("pstate").style.color = S.bridge ? "var(--green)" : "";
+  $("phint").textContent = S.bridge ? "Tap to turn off" : "Tap to turn on";
+  $("launch").disabled = S.fh6Running; $("launch").textContent = S.fh6Running ? "Forza Horizon 6 is running" : "Launch Forza Horizon 6";
+  const t = S.tele;
+  $("status").innerHTML =
+    statusRow("Wheel", S.wheel ? (S.wheelFfb ? "PXN connected" : "No force feedback") : (S.bridge ? "Not found" : "Released"), S.wheel ? (S.wheelFfb ? "g" : "y") : (S.bridge ? "r" : "")) +
+    statusRow("Virtual wheel", S.vjoy ? "Active" : (S.bridge ? "Starting..." : "Idle"), S.vjoy ? "g" : "") +
+    statusRow("Hidden from FH6", S.hidden ? "Yes" : "No", S.hidden ? "g" : "") +
+    statusRow("Telemetry", t.err ? "Error" : t.live ? `${t.rate}/s • ${t.race ? "driving" : "menu"} • ${Math.round(t.kmh)} km/h` : "Waiting", t.err ? "r" : t.live ? "g" : "") +
+    statusRow("Force feedback", S.muted ? "Muted by safety" : SRC_NAMES[S.ffbSource] || "-", S.muted ? "r" : S.ffbSource ? "g" : "");
+  $("autooff").classList.toggle("on", S.autoOff);
+  const a = S.axes;
+  $("live").innerHTML = S.wheel ? bar("Steering", a.steer, "var(--blue)", true) + bar("Throttle", a.throttle, "var(--green)") + bar("Brake", a.brake, "var(--red)") + bar("Clutch", a.clutch, "var(--yellow)")
+    : `<p class="small">${S.bridge ? "Waiting for the wheel..." : "Turn the bridge on to see live input."}</p>`;
+  $("chips").innerHTML = S.wheel ? srcList().map(i => `<span class="chip${S.phys[i] === "1" ? " on" : ""}">${srcShort(i)}</span>`).join("") : "";
+  // feel
+  if (document.activeElement !== $("str")) { $("str").value = S.strength; }
+  if (document.activeElement !== $("road")) { $("road").value = S.road; }
+  paintSlider($("str"), $("strv")); paintSlider($("road"), $("roadv"));
+  $("invert").classList.toggle("on", S.invert);
+  segSet("mode", S.mode); $("modedesc").textContent = MODE_DESC[S.mode];
+  $("safedot").className = "dot " + (S.muted ? "r" : "g");
+  $("safetext").textContent = S.muted ? "Muted - the wheel was swinging by itself" : "Armed - mutes itself if the wheel starts swinging";
+  $("rearm").classList.toggle("hidden", !S.muted);
+  // controls
+  const names = ["Steering", "Throttle", "Brake", "Clutch"], cols = ["var(--blue)", "var(--green)", "var(--red)", "var(--yellow)"], vals = [a.steer, a.throttle, a.brake, a.clutch];
+  $("axes").innerHTML = names.map((n, i) => `<div class="row"><span style="width:76px">${n}</span><span class="tiny" style="width:84px">${esc(S.axisNames[i])}</span>${S.wheel ? `<div class="bar${i ? "" : " c"}"><i style="left:${i ? 0 : (vals[0] < 0 ? 50 + vals[0] * 50 : 50)}%;width:${Math.max(1, i ? vals[i] * 100 : Math.abs(vals[0]) * 50)}%;background:${cols[i]}"></i></div>` : ""}</div>`).join("");
+  segSet("helper", S.helper); $("helperwarn").classList.toggle("hidden", S.helper === 0);
+  // buttons: jump to pressed input
+  if (tab === "buttons" && S.phys !== lastPhys) { for (const i of srcList()) if (S.phys[i] === "1" && lastPhys[i] !== "1") sel = i; }
+  lastPhys = S.phys;
+  if (tab === "buttons") renderButtons();
+  // app
+  $("pcn").textContent = S.pc; $("pcver").textContent = S.version;
+  const us = S.update.state;
+  $("pcupd").textContent = us === 3 ? "Version " + S.update.latest + " available" : us === 2 ? "Up to date" : us === 4 ? "Installing..." : us === 1 ? "Checking..." : "-";
+  $("pcupdbtn").classList.toggle("hidden", us !== 3); $("pcupdbtn").disabled = S.bridge;
+  $("pcupdbtn").textContent = S.bridge ? "Turn the bridge off to update the PC" : "Install PC update " + S.update.latest;
+}
+function paintSlider(el, label) { el.style.setProperty("--p", el.value + "%"); label.textContent = el.value + "%"; }
+function segSet(id, v) { document.querySelectorAll("#" + id + " button").forEach(b => b.classList.toggle("on", +b.dataset.v === v)); }
+
+const KEYS = [["Space",32],["Enter",13],["Esc",27],["Tab",9],["Backspace",8],["Left Shift",160],["Left Ctrl",162],["Left Alt",164],
+  ["Up",38],["Down",40],["Left",37],["Right",39],["Page Up",33],["Page Down",34],["Home",36],["End",35],["Insert",45],["Delete",46]]
+  .concat([..."ABCDEFGHIJKLMNOPQRSTUVWXYZ"].map(c => [c, c.charCodeAt(0)])).concat([..."0123456789"].map(c => [c, c.charCodeAt(0)]))
+  .concat(Array.from({ length: 12 }, (_, i) => ["F" + (i + 1), 112 + i]));
+function renderButtons() {
+  const m = S.map;
+  $("blist").innerHTML = srcList().map(i => {
+    const x = m[i]; const t = x.t === "d" ? "Default" : x.t === "n" ? "Off" : x.t === "v" ? "→ Btn " + x.v : "→ " + (x.name || "Key");
+    return `<button class="bitem${i === sel ? " sel" : ""}" data-s="${i}"><span class="chip${S.phys[i] === "1" ? " on" : ""}">${srcShort(i)}</span><span class="t${x.t === "d" ? "" : x.t === "n" ? " off" : " m"}">${esc(t)}</span></button>`;
+  }).join("");
+  const x = m[sel], vb = x.t === "v" ? x.v : (sel < 32 ? sel + 1 : 1);
+  if (!$("editor").dataset.sel || +$("editor").dataset.sel !== sel || $("editor").dataset.t !== x.t + x.v) {
+    $("editor").dataset.sel = sel; $("editor").dataset.t = x.t + x.v;
+    $("editor").innerHTML = `<div class="tiny" style="color:var(--accent)">EDITING</div><h2 style="font-size:22px;margin:4px 0 12px">${srcName(sel)}</h2>
+      <button class="opt${x.t === "d" ? " on" : ""}" data-t="d"><span class="rd"></span>Default</button>
+      <button class="opt${x.t === "v" ? " on" : ""}" data-t="v"><span class="rd"></span>Virtual button</button>
+      <div class="stepper"><button data-step="-1">−</button><b>${vb}</b><button data-step="1">+</button><span class="tiny">of 32</span></div>
+      <button class="opt${x.t === "k" ? " on" : ""}" data-t="k"><span class="rd"></span>Keyboard key</button>
+      <select id="keysel" style="margin:0 0 10px">${KEYS.map(k => `<option value="${k[1]}"${x.t === "k" && x.v === k[1] ? " selected" : ""}>${k[0]}</option>`).join("")}${x.t === "k" && !KEYS.some(k => k[1] === x.v) ? `<option value="${x.v}" selected>${esc(x.name || "Key")}</option>` : ""}</select>
+      <button class="opt${x.t === "n" ? " on" : ""}" data-t="n"><span class="rd"></span>Disabled</button>
+      <p class="tiny">Keyboard keys are sent only while the bridge is on.</p>`;
+  }
+}
+$("blist").addEventListener("click", e => { const b = e.target.closest(".bitem"); if (b) { sel = +b.dataset.s; renderButtons(); } });
+$("editor").addEventListener("click", e => {
+  const o = e.target.closest(".opt"), st = e.target.closest("[data-step]"); const x = S.map[sel];
+  if (o) { const t = o.dataset.t; const v = t === "v" ? (x.t === "v" ? x.v : (sel < 32 ? sel + 1 : 1)) : t === "k" ? +$("keysel").value : 0; setv("map", v, { s: sel, t }); }
+  if (st) { let v = (x.t === "v" ? x.v : (sel < 32 ? sel + 1 : 1)) + +st.dataset.step; if (v < 1) v = 32; if (v > 32) v = 1; setv("map", v, { s: sel, t: "v" }); }
+});
+$("editor").addEventListener("change", e => { if (e.target.id === "keysel") setv("map", +e.target.value, { s: sel, t: "k" }); });
+
+// ------------------------------------------------------------ controls
+$("power").onclick = () => { $("power").classList.add("busy"); act("power", 2).finally(() => $("power").classList.remove("busy")); };
+$("launch").onclick = () => act("launch");
+$("autooff").onclick = () => setv("autoOff", S.autoOff ? 0 : 1);
+$("str").oninput = e => { paintSlider(e.target, $("strv")); setv("strength", e.target.value); };
+$("road").oninput = e => { paintSlider(e.target, $("roadv")); setv("road", e.target.value); };
+$("invert").onclick = () => setv("invert", S.invert ? 0 : 1);
+$("mode").onclick = e => { const b = e.target.closest("button"); if (b) setv("mode", b.dataset.v); };
+$("helper").onclick = e => { const b = e.target.closest("button"); if (b) setv("helper", b.dataset.v); };
+$("rearm").onclick = () => act("rearm");
+$("pcupdbtn").onclick = () => act("update");
+document.querySelectorAll("nav button").forEach(b => b.onclick = () => {
+  tab = b.dataset.tab; document.querySelectorAll("nav button").forEach(x => x.classList.toggle("on", x === b));
+  show(tab); window.scrollTo(0, 0); if (tab === "buttons") { $("editor").dataset.sel = ""; renderButtons(); } if (tab === "app") checkAppUpdate(false);
+});
+$("disconnect").onclick = () => { stopPoll(); localStorage.removeItem("aw_pin_" + base); pin = ""; S = null; setConn("", "offline"); $("pcname").textContent = "Not connected"; if (SERVED) show("pin"); else show("connect"); };
+
+// ------------------------------------------------------------ connect flow
+function useBase(b, name) { base = b.replace(/\/$/, ""); localStorage.setItem("aw_base", base); pin = localStorage.getItem("aw_pin_" + base) || ""; $("pinerr").textContent = ""; $("pcname").textContent = name || base.replace(/^https?:\/\//, ""); if (pin) connect(); else { show("pin"); setTimeout(() => $("pin").focus(), 100); } }
+async function connect() {
+  try { S = await api("/api/state"); localStorage.setItem("aw_pin_" + base, pin); show(tab); render(); startPoll(); setConn("g", "connected"); }
+  catch (e) { if (e.pin) { $("pinerr").textContent = "That code didn't work - check the PC."; show("pin"); } else { toast("Can't reach the PC: " + e.message); if (!SERVED) show("connect"); } }
+}
+$("pinbtn").onclick = () => { pin = $("pin").value.replace(/\D/g, ""); if (pin.length !== 6) { $("pinerr").textContent = "The code has 6 digits"; return; } connect(); };
+$("pin").addEventListener("input", e => { if (e.target.value.replace(/\D/g, "").length === 6) $("pinbtn").click(); });
+$("pinback").onclick = () => { if (SERVED) return; show("connect"); };
+$("addrbtn").onclick = () => { let a = $("addr").value.trim(); if (!a) return; if (!/:\d+$/.test(a)) a += ":47800"; useBase("http://" + a); };
+$("findbtn").onclick = () => {
+  if (!N) { toast("Search works in the Android app - enter the address instead"); return; }
+  $("pclist").innerHTML = '<p class="small"><span class="spin"></span>&nbsp; Searching your network...</p>';
+  N.discover("onFound");
+};
+window.onFound = function (list) {
+  if (!list || !list.length) { $("pclist").innerHTML = '<p class="small">No PCs found. Is Phone remote on, and is the phone on the same Wi-Fi?</p>'; return; }
+  $("pclist").innerHTML = list.map(p => `<button class="pc" data-b="http://${esc(p.ip)}:${p.port}" data-n="${esc(p.pc)}"><span class="dot g"></span><span style="flex:1"><b>${esc(p.pc)}</b><br><span class="tiny">${esc(p.ip)} • AnyWheel ${esc(p.version)}</span></span><span class="small">Connect ›</span></button>`).join("");
+};
+$("pclist").addEventListener("click", e => { const b = e.target.closest(".pc"); if (b) useBase(b.dataset.b, b.dataset.n); });
+
+// ------------------------------------------------------------ phone app updates (GitHub releases)
+const cmpVer = (a, b) => { const x = a.split(".").map(Number), y = b.split(".").map(Number); for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) < (y[i] || 0) ? -1 : 1; return 0; };
+let latestApp = null;
+async function checkAppUpdate(manual) {
+  const mine = N ? N.version() : null; $("appver").textContent = mine || "browser (no app)";
+  try {
+    const r = await fetch("https://api.github.com/repos/" + REPO + "/releases/latest", { cache: "no-store" });
+    if (!r.ok) throw new Error(r.status === 404 ? "no release yet" : "HTTP " + r.status);
+    const j = await r.json(); latestApp = (j.tag_name || "").replace(/^v/i, ""); $("appnew").textContent = latestApp || "-";
+    const newer = mine && latestApp && cmpVer(latestApp, mine) > 0;
+    $("appupd").textContent = newer ? "Download update " + latestApp : (mine ? "Up to date - check again" : "Get the Android app");
+    $("appupd").classList.toggle("p", !!newer || !mine);
+    if (newer && !manual) toast("AnyWheel " + latestApp + " is available - see the App tab");
+    return newer;
+  } catch (e) { $("appnew").textContent = "couldn't check (" + e.message + ")"; return false; }
+}
+$("appupd").onclick = async () => {
+  const mine = N ? N.version() : null;
+  if (!mine || (latestApp && cmpVer(latestApp, mine) > 0)) { if (N) N.openUrl(APK); else location.href = APK; toast("Downloading... open it when it finishes to install"); }
+  else { toast("Checking..."); const n = await checkAppUpdate(true); if (!n) toast("You're on the latest version"); }
+};
+
+// ------------------------------------------------------------ start
+document.addEventListener("visibilitychange", () => { if (!document.hidden && S) poll(); });
+if (SERVED) { $("pinback").classList.add("hidden"); $("pcname").textContent = location.host; if (pin) connect(); else show("pin"); }
+else if (base && pin) { connect(); }
+else show("connect");
+if (N) setTimeout(() => checkAppUpdate(false), 1500);
+</script>
+</body>
+</html>
