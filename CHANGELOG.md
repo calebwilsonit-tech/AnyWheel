@@ -1,8 +1,15 @@
-# Changelog
+﻿# Changelog
 
 AnyWheel uses [semantic versioning](https://semver.org). The Windows app and the Android app
 share one version number (the `VERSION` file) and are released together as `vX.Y.Z`.
 
+## 1.1.1
+- **Force feedback from FH6 fixed**: FH6 now sends real steering forces (thanks to the vJoy wheel profile),
+  but negative forces arrived from vJoy as large positive numbers, so every pull one way became a full-strength
+  yank the other way. Signed values (constant, ramp, offset, spring/damper coefficients) are now decoded properly.
+  If you switched Force feedback to "Generated" because of this, set it back to **Auto**.
+- **Runs from a permanent folder**: opening AnyWheel straight from the browser or from Downloads now copies it to
+  `%LOCALAPPDATA%\Programs\AnyWheel` (with a Start menu shortcut), so settings, logs and updates are kept.
 ## 1.1.0
 - **Android app** (AnyWheel Remote): monitor and change everything from your phone - bridge
   on/off, launch FH6, force-feedback strength / road detail / source, mapping helper, button

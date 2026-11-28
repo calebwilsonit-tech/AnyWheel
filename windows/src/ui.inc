@@ -927,12 +927,55 @@ int wmain(int argc, wchar_t** argv) {
     return 0;
 }
 #else
+#include <knownfolders.h>
+#include <shlobj.h>
+#pragma comment(lib, "uuid.lib")
+#include <shobjidl.h>
+// When AnyWheel is opened straight from the browser (a temp folder) or from Downloads, settings and logs would be
+// left behind there. Copy it once to %LOCALAPPDATA%\Programs\AnyWheel, add a Start menu shortcut, and run from there.
+static bool StartsWithI(const std::wstring& a, const std::wstring& b) { return !b.empty() && a.size() >= b.size() && _wcsnicmp(a.c_str(), b.c_str(), b.size()) == 0; }
+static std::wstring KnownDir(REFKNOWNFOLDERID id) { PWSTR p = nullptr; std::wstring r; if (SUCCEEDED(SHGetKnownFolderPath(id, 0, nullptr, &p))) r = p; CoTaskMemFree(p); return r; }
+static bool InstallIfTemporary(const std::wstring& exe, const std::wstring& dir) {
+    wchar_t tmp[MAX_PATH] = {}; GetTempPathW(MAX_PATH, tmp); GetLongPathNameW(tmp, tmp, MAX_PATH);
+    wchar_t ld[MAX_PATH] = {}; GetLongPathNameW(dir.c_str(), ld, MAX_PATH); std::wstring d = ld[0] ? ld : dir;
+    std::wstring inst = KnownDir(FOLDERID_LocalAppData) + L"\\Programs\\AnyWheel";
+    if (inst.size() < 20 || StartsWithI(d, inst)) return false;
+    bool temporary = StartsWithI(d + L"\\", tmp) || _wcsicmp(d.c_str(), KnownDir(FOLDERID_Downloads).c_str()) == 0;
+    if (!temporary) return false;
+    SHCreateDirectoryExW(nullptr, inst.c_str(), nullptr);
+    std::wstring dst = inst + L"\\AnyWheel.exe";
+    if (!CopyFileW(exe.c_str(), dst.c_str(), FALSE)) return false;   // e.g. the installed copy is running: just run here
+    for (const wchar_t* n : { L"AnyWheel.ini", L"TorqueLink.ini", L"FH6WheelBridge.ini" }) {
+        std::wstring src = dir + L"\\" + n, to = inst + L"\\AnyWheel.ini";
+        if (FileExists(src)) { CopyFileW(src.c_str(), to.c_str(), TRUE); break; }
+    }
+    // Start menu shortcut
+    if (SUCCEEDED(CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED))) {
+        IShellLinkW* sl = nullptr;
+        if (SUCCEEDED(CoCreateInstance(CLSID_ShellLink, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&sl)))) {
+            sl->SetPath(dst.c_str()); sl->SetWorkingDirectory(inst.c_str()); sl->SetDescription(L"AnyWheel - wheel bridge for Forza Horizon 6");
+            IPersistFile* pf = nullptr;
+            if (SUCCEEDED(sl->QueryInterface(IID_PPV_ARGS(&pf)))) { std::wstring lnk = KnownDir(FOLDERID_Programs) + L"\\AnyWheel.lnk"; pf->Save(lnk.c_str(), TRUE); pf->Release(); }
+            sl->Release();
+        }
+        CoUninitialize();
+    }
+    STARTUPINFOW si = { sizeof(si) }; PROCESS_INFORMATION pi = {};
+    std::wstring cmdl = L"\"" + dst + L"\" --installed";
+    std::vector<wchar_t> b(cmdl.begin(), cmdl.end()); b.push_back(0);
+    if (!CreateProcessW(dst.c_str(), b.data(), nullptr, nullptr, FALSE, 0, nullptr, inst.c_str(), &si, &pi)) return false;
+    CloseHandle(pi.hThread); CloseHandle(pi.hProcess);
+    return true;
+}
+
 int WINAPI wWinMain(HINSTANCE hi, HINSTANCE, PWSTR cmd, int) {
     // vJoyInterface.dll is delay-loaded from the vJoy install folder (not shipped with AnyWheel)
     SetDllDirectoryW(L"C:\\Program Files\\vJoy\\x64");
     g_vjoyOk = FileExists(L"C:\\Program Files\\vJoy\\x64\\vJoyInterface.dll"); g_vjoyAvailable = g_vjoyOk;
     g_hidhideOk = FileExists(HIDHIDE_CLI);
-    if (cmd && wcsstr(cmd, L"--updated")) Sleep(800);   // let the old instance exit first
+    if (cmd && (wcsstr(cmd, L"--updated") || wcsstr(cmd, L"--installed"))) Sleep(800);   // let the old instance exit first
+    {   wchar_t me[MAX_PATH]; GetModuleFileNameW(nullptr, me, MAX_PATH); std::wstring d = me; d = d.substr(0, d.find_last_of(L'\\'));
+        if (!(cmd && wcsstr(cmd, L"--installed")) && InstallIfTemporary(me, d)) return 0; }
     g_single = CreateMutexW(nullptr, TRUE, L"AnyWheel_single"); HANDLE single = g_single;
     if (GetLastError() == ERROR_ALREADY_EXISTS) { HWND w = FindWindowW(L"AnyWheelWnd", nullptr); if (w) { ShowWindow(w, SW_RESTORE); SetForegroundWindow(w); } return 0; }
     SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);

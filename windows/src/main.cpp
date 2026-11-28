@@ -278,6 +278,9 @@ struct FfbCmd {
 static std::mutex g_qMx; static std::deque<FfbCmd> g_q;
 static void Push(const FfbCmd& c) { std::lock_guard<std::mutex> l(g_qMx); if (g_q.size() < 4096) g_q.push_back(c); g_ffbCount++; }
 
+// vJoy 2.2 hands signed 16-bit fields over zero-extended (-3000 arrives as 62536). Restore the sign.
+static LONG S16(LONG v) { return (v > 32767 && v <= 65535) ? v - 65536 : v; }
+
 static void CALLBACK FfbCallback(PVOID data, PVOID) {
     const FFB_DATA* p = (const FFB_DATA*)data;
     UINT dev = 0; if (Ffb_h_DeviceID(p, &dev) != ERROR_SUCCESS || dev != VJOY_ID) return;
@@ -287,10 +290,10 @@ static void CALLBACK FfbCallback(PVOID data, PVOID) {
     switch (t) {
     case PT_NEWEFREP: { UINT id = 0; if (Ffb_h_CreateNewEffect(p, &c.etype, &id) == ERROR_SUCCESS) { c.kind = C_NEW; c.block = id; Push(c); } } break;
     case PT_EFFREP:   if (Ffb_h_Eff_Report(p, &c.rep) == ERROR_SUCCESS) { c.kind = C_REPORT; c.block = c.rep.EffectBlockIndex; Push(c); } break;
-    case PT_CONSTREP: if (Ffb_h_Eff_Constant(p, &c.cst) == ERROR_SUCCESS) { c.kind = C_CONST; c.block = c.cst.EffectBlockIndex; Push(c); g_ffbConst++; } break;
-    case PT_RAMPREP:  if (Ffb_h_Eff_Ramp(p, &c.ramp) == ERROR_SUCCESS) { c.kind = C_RAMP; c.block = c.ramp.EffectBlockIndex; Push(c); } break;
-    case PT_PRIDREP:  if (Ffb_h_Eff_Period(p, &c.per) == ERROR_SUCCESS) { c.kind = C_PERIOD; c.block = c.per.EffectBlockIndex; Push(c); g_ffbPeriodic++; } break;
-    case PT_CONDREP:  if (Ffb_h_Eff_Cond(p, &c.cond) == ERROR_SUCCESS) { c.kind = C_COND; c.block = c.cond.EffectBlockIndex; Push(c); g_ffbCond++; } break;
+    case PT_CONSTREP: if (Ffb_h_Eff_Constant(p, &c.cst) == ERROR_SUCCESS) { c.cst.Magnitude = S16(c.cst.Magnitude); c.kind = C_CONST; c.block = c.cst.EffectBlockIndex; Push(c); g_ffbConst++; } break;
+    case PT_RAMPREP:  if (Ffb_h_Eff_Ramp(p, &c.ramp) == ERROR_SUCCESS) { c.ramp.Start = S16(c.ramp.Start); c.ramp.End = S16(c.ramp.End); c.kind = C_RAMP; c.block = c.ramp.EffectBlockIndex; Push(c); } break;
+    case PT_PRIDREP:  if (Ffb_h_Eff_Period(p, &c.per) == ERROR_SUCCESS) { c.per.Offset = S16(c.per.Offset); c.kind = C_PERIOD; c.block = c.per.EffectBlockIndex; Push(c); g_ffbPeriodic++; } break;
+    case PT_CONDREP:  if (Ffb_h_Eff_Cond(p, &c.cond) == ERROR_SUCCESS) { c.cond.CenterPointOffset = S16(c.cond.CenterPointOffset); c.cond.PosCoeff = S16(c.cond.PosCoeff); c.cond.NegCoeff = S16(c.cond.NegCoeff); c.kind = C_COND; c.block = c.cond.EffectBlockIndex; Push(c); g_ffbCond++; } break;
     case PT_ENVREP:   if (Ffb_h_Eff_Envlp(p, &c.env) == ERROR_SUCCESS) { c.kind = C_ENV; c.block = c.env.EffectBlockIndex; Push(c); } break;
     case PT_EFOPREP:  if (Ffb_h_EffOp(p, &c.op) == ERROR_SUCCESS) { c.kind = C_OP; c.block = c.op.EffectBlockIndex; Push(c); } break;
     case PT_BLKFRREP: c.kind = C_FREE; Push(c); break;
