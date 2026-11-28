@@ -46,10 +46,12 @@ $notes += "`n`n**Windows:** download ``AnyWheel.exe`` (needs vJoy + HidHide, see
 $nf = Join-Path $env:TEMP "anywheel-notes-$ver.md"; Set-Content $nf $notes -Encoding utf8
 
 Push-Location $repo
+$ErrorActionPreference = 'Continue'   # git/gh print progress on stderr; check exit codes instead
 try {
-    git tag -a $tag -m "AnyWheel $ver"
-    git push origin HEAD --follow-tags
+    git tag -a $tag -m "AnyWheel $ver"; if ($LASTEXITCODE) { throw 'git tag failed' }
+    git push origin HEAD --follow-tags 2>&1 | ForEach-Object { "$_" }; if ($LASTEXITCODE) { throw 'git push failed' }
     gh release create $tag "$dist\AnyWheel.exe" "$dist\AnyWheel.exe.sha256" "$dist\AnyWheel.apk" "$dist\AnyWheel.apk.sha256" "$dist\AnyWheel-Android-QR.png" `
-        --title "AnyWheel $ver" --notes-file $nf --latest
-} finally { Pop-Location }
+        --title "AnyWheel $ver" --notes-file $nf --latest 2>&1 | ForEach-Object { "$_" }
+    if ($LASTEXITCODE) { throw 'gh release create failed' }
+} finally { Pop-Location; $ErrorActionPreference = 'Stop' }
 Write-Host "Published $tag" -ForegroundColor Green
