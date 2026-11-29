@@ -305,8 +305,10 @@ static void CALLBACK FfbCallback(PVOID data, PVOID) {
 
 // ------------------------------------------------------------------ DirectInput wheel
 static LPDIRECTINPUT8W g_di;
-static LPDIRECTINPUTDEVICE8W g_dev;
-static bool g_devHasFfb = false;
+static LPDIRECTINPUTDEVICE8W g_dev;     // input: non-exclusive, read by the worker thread at ~1 kHz
+static LPDIRECTINPUTDEVICE8W g_ffb;     // force feedback: exclusive, used only by the FFB thread
+static GUID g_wheelGuid = GUID_NULL; static std::atomic<bool> g_wheelPresent{ false };
+static std::atomic<bool> g_devHasFfb{ false };
 
 static BOOL CALLBACK EnumDev(const DIDEVICEINSTANCEW* inst, VOID* ctx) {
     if (inst->guidProduct.Data1 == MAKELONG(WHEEL_VID, WHEEL_PID)) { *(GUID*)ctx = inst->guidInstance; return DIENUM_STOP; }
@@ -322,21 +324,22 @@ static bool OpenWheel() {
     if (g == GUID_NULL) return false;
     if (FAILED(g_di->CreateDevice(g, &g_dev, nullptr))) { g_dev = nullptr; return false; }
     g_dev->SetDataFormat(&c_dfDIJoystick2);
-    HRESULT hr = g_dev->SetCooperativeLevel(g_hwnd, DISCL_EXCLUSIVE | DISCL_BACKGROUND);
-    g_devHasFfb = SUCCEEDED(hr);
-    if (FAILED(hr)) g_dev->SetCooperativeLevel(g_hwnd, DISCL_NONEXCLUSIVE | DISCL_BACKGROUND);
+    // Reading never needs exclusive access. Force feedback uses its own exclusive instance on another thread,
+    // so slow USB writes for effects can never hold up the steering.
+    g_dev->SetCooperativeLevel(g_hwnd, DISCL_NONEXCLUSIVE | DISCL_BACKGROUND);
     const DWORD offs[8] = { DIJOFS_X, DIJOFS_Y, DIJOFS_Z, DIJOFS_RX, DIJOFS_RY, DIJOFS_RZ, (DWORD)DIJOFS_SLIDER(0), (DWORD)DIJOFS_SLIDER(1) };
     for (DWORD o : offs) {
         DIPROPRANGE r = {}; r.diph.dwSize = sizeof(r); r.diph.dwHeaderSize = sizeof(DIPROPHEADER);
         r.diph.dwHow = DIPH_BYOFFSET; r.diph.dwObj = o; r.lMin = 0; r.lMax = 32767;
         g_dev->SetProperty(DIPROP_RANGE, &r.diph);
+        DIPROPDWORD dz = {}; dz.diph.dwSize = sizeof(dz); dz.diph.dwHeaderSize = sizeof(DIPROPHEADER);
+        dz.diph.dwHow = DIPH_BYOFFSET; dz.diph.dwObj = o; dz.dwData = 0;
+        g_dev->SetProperty(DIPROP_DEADZONE, &dz.diph);
     }
-    DIPROPDWORD ac = {}; ac.diph.dwSize = sizeof(ac); ac.diph.dwHeaderSize = sizeof(DIPROPHEADER); ac.diph.dwHow = DIPH_DEVICE; ac.dwData = DIPROPAUTOCENTER_OFF;
-    g_dev->SetProperty(DIPROP_AUTOCENTER, &ac.diph);
     g_dev->Acquire();
     { DIDEVCAPS caps = { sizeof(caps) }; if (SUCCEEDED(g_dev->GetCapabilities(&caps))) g_wheelButtons = (int)std::min<DWORD>(32, caps.dwButtons); }
-    if (g_devHasFfb) g_dev->SendForceFeedbackCommand(DISFFC_RESET), g_dev->SendForceFeedbackCommand(DISFFC_SETACTUATORSON);
-    Log(L"wheel opened (exclusive/FFB=%d)", (int)g_devHasFfb);
+    g_wheelGuid = g; g_wheelPresent = true;
+    Log(L"wheel opened for input");
     return true;
 }
 
@@ -347,6 +350,7 @@ struct Eff {
     LONG constMag = 0; LONG rampStart = 0, rampEnd = 0;
     FFB_EFF_PERIOD per{}; FFB_EFF_COND cond{}; FFB_EFF_ENVLP env{}; bool hasEnv = false;
     bool playing = false; DWORD loops = 1;
+    int dirty = 0;   // 1 = type-specific params changed, 2 = whole effect changed (pushed once per FFB tick)
 };
 static Eff g_eff[VJOY_FFB_MAX_EFFECTS_BLOCK_INDEX + 2];
 static BYTE g_devGain = 255;
@@ -355,8 +359,9 @@ static bool g_synthOwns = false;                 // bridge-generated force feedb
 static DWORD g_lastGameForceTick = 0;            // last time FH6 sent a real (non-zero) steering force
 
 // ---- FFB trace (what the game actually sends) -> FH6WheelBridge_ffb.log
-static FILE* g_trace = nullptr; static long g_traceLines = 0;
+static FILE* g_trace = nullptr; static long g_traceLines = 0; static std::mutex g_traceMx;
 static void Trace(const wchar_t* fmt, ...) {
+    std::lock_guard<std::mutex> tl(g_traceMx);
     if (g_traceLines > 400000) return;
     if (!g_trace) { std::wstring p = g_exeDir + L"\\AnyWheel_ffb.log"; g_trace = _wfopen(p.c_str(), L"w, ccs=UTF-8"); if (!g_trace) return; }
     wchar_t buf[512]; va_list ap; va_start(ap, fmt); _vsnwprintf_s(buf, _TRUNCATE, fmt, ap); va_end(ap);
@@ -365,11 +370,11 @@ static void Trace(const wchar_t* fmt, ...) {
 }
 
 static void ApplyGain() {
-    if (!g_dev || !g_devHasFfb) return;
+    if (!g_ffb || !g_devHasFfb) return;
     DIPROPDWORD p = {}; p.diph.dwSize = sizeof(p); p.diph.dwHeaderSize = sizeof(DIPROPHEADER); p.diph.dwHow = DIPH_DEVICE;
     double g = g_ffbMuted ? 0.0 : (g_devGain / 255.0) * (g_cfg.ffbStrength / 100.0);
     p.dwData = (DWORD)std::min(10000.0, std::max(0.0, g * 10000.0));
-    g_dev->SetProperty(DIPROP_FFGAIN, &p.diph);
+    g_ffb->SetProperty(DIPROP_FFGAIN, &p.diph);
 }
 
 static void ReleaseEffect(Eff& e) { if (e.fx) { e.fx->Stop(); e.fx->Unload(); e.fx->Release(); e.fx = nullptr; } e = Eff(); }
@@ -400,7 +405,7 @@ static int DirSign(const Eff& e) {
 }
 
 static void PushEffect(Eff& e, bool paramsOnlyTypeSpecific) {
-    if (!g_dev || !g_devHasFfb || !e.used) return;
+    if (!g_ffb || !g_devHasFfb || !e.used) return;
     const GUID* guid = GuidFor(e.type); if (!guid) return;
     int sgn = DirSign(e);
     DWORD axes[1] = { DIJOFS_X }; LONG dir[1] = { 0 };
@@ -428,7 +433,7 @@ static void PushEffect(Eff& e, bool paramsOnlyTypeSpecific) {
     default: fx.cbTypeSpecificParams = sizeof(pf); fx.lpvTypeSpecificParams = &pf; break;
     }
     if (!e.fx) {
-        HRESULT hr = g_dev->CreateEffect(*guid, &fx, &e.fx, nullptr);
+        HRESULT hr = g_ffb->CreateEffect(*guid, &fx, &e.fx, nullptr);
         if (FAILED(hr)) { e.fx = nullptr; Log(L"CreateEffect type %d failed 0x%08X", (int)e.type, hr); return; }
         if (e.playing && !g_synthOwns) e.fx->Start(e.loops, 0);
         return;
@@ -473,46 +478,61 @@ static void TraceCmd(const FfbCmd& c) {
 static void HandleFfb(const FfbCmd& c) {
     TraceCmd(c);
     if (c.kind == C_CTRL) {
-        if (!g_dev || !g_devHasFfb) return;
+        if (!g_ffb || !g_devHasFfb) return;
         if (g_synthOwns) {   // device-wide commands would also stop the bridge's own effects
             if (c.ctrl == CTRL_STOPALL || c.ctrl == CTRL_DEVRST) for (auto& e : g_eff) { if (e.fx) e.fx->Stop(); e.playing = false; }
             if (c.ctrl == CTRL_DEVRST) ReleaseAllEffects();
             return;
         }
         switch (c.ctrl) {
-        case CTRL_ENACT: g_dev->SendForceFeedbackCommand(DISFFC_SETACTUATORSON); break;
-        case CTRL_DISACT: g_dev->SendForceFeedbackCommand(DISFFC_SETACTUATORSOFF); break;
+        case CTRL_ENACT: g_ffb->SendForceFeedbackCommand(DISFFC_SETACTUATORSON); break;
+        case CTRL_DISACT: g_ffb->SendForceFeedbackCommand(DISFFC_SETACTUATORSOFF); break;
         case CTRL_STOPALL: for (auto& e : g_eff) { if (e.fx) e.fx->Stop(); e.playing = false; } break;
-        case CTRL_DEVRST: ReleaseAllEffects(); g_dev->SendForceFeedbackCommand(DISFFC_SETACTUATORSON); break;
-        case CTRL_DEVPAUSE: g_dev->SendForceFeedbackCommand(DISFFC_PAUSE); break;
-        case CTRL_DEVCONT: g_dev->SendForceFeedbackCommand(DISFFC_CONTINUE); break;
+        case CTRL_DEVRST: ReleaseAllEffects(); g_ffb->SendForceFeedbackCommand(DISFFC_SETACTUATORSON); break;
+        case CTRL_DEVPAUSE: g_ffb->SendForceFeedbackCommand(DISFFC_PAUSE); break;
+        case CTRL_DEVCONT: g_ffb->SendForceFeedbackCommand(DISFFC_CONTINUE); break;
         }
         return;
     }
     if (c.kind == C_GAIN) { g_devGain = c.gain; ApplyGain(); return; }
     if (c.block == 0 || c.block > VJOY_FFB_MAX_EFFECTS_BLOCK_INDEX) return;
     Eff& e = g_eff[c.block];
+    // FH6 re-sends every effect ~60 times a second, mostly unchanged. Only remember what changed here;
+    // FlushEffects() writes each changed effect to the wheel once per tick.
+    auto mark = [&](int d) { e.dirty = std::max(e.dirty, d); };
     switch (c.kind) {
     case C_NEW: ReleaseEffect(e); e.used = true; e.type = c.etype; break;
-    case C_REPORT:
+    case C_REPORT: {
         if (e.used && e.type != c.rep.EffectType && e.fx) { ReleaseEffect(e); }
-        e.used = true; e.type = c.rep.EffectType; e.rep = c.rep; e.hasRep = true; PushEffect(e, false); break;
-    case C_CONST: e.constMag = c.cst.Magnitude; if (labs(c.cst.Magnitude) > 50) g_lastGameForceTick = GetTickCount(); PushEffect(e, true); break;
-    case C_RAMP: e.rampStart = c.ramp.Start; e.rampEnd = c.ramp.End; PushEffect(e, true); break;
-    case C_PERIOD: e.per = c.per; PushEffect(e, true); break;
-    case C_COND: if (!c.cond.isY) { e.cond = c.cond; PushEffect(e, true); } break;
-    case C_ENV: e.env = c.env; e.hasEnv = true; PushEffect(e, false); break;
+        bool same = e.hasRep && e.rep.EffectType == c.rep.EffectType && e.rep.Duration == c.rep.Duration && e.rep.Gain == c.rep.Gain &&
+                    e.rep.Polar == c.rep.Polar && e.rep.Direction == c.rep.Direction && e.rep.DirY == c.rep.DirY && e.rep.StartDelay == c.rep.StartDelay;
+        e.used = true; e.type = c.rep.EffectType; e.rep = c.rep; e.hasRep = true;
+        if (!same || !e.fx) mark(2);
+        break; }
+    case C_CONST: if (labs(c.cst.Magnitude) > 50) g_lastGameForceTick = GetTickCount();
+        if (c.cst.Magnitude != e.constMag || !e.fx) { e.constMag = c.cst.Magnitude; mark(1); } break;
+    case C_RAMP: if (c.ramp.Start != e.rampStart || c.ramp.End != e.rampEnd) { e.rampStart = c.ramp.Start; e.rampEnd = c.ramp.End; mark(1); } break;
+    case C_PERIOD: if (memcmp(&e.per, &c.per, sizeof(c.per)) != 0) { e.per = c.per; mark(1); } break;
+    case C_COND: if (!c.cond.isY && memcmp(&e.cond, &c.cond, sizeof(c.cond)) != 0) { e.cond = c.cond; mark(1); } break;
+    case C_ENV: e.env = c.env; e.hasEnv = true; mark(2); break;
     case C_OP:
         if (c.op.EffectOp == EFF_STOP) { e.playing = false; if (e.fx) e.fx->Stop(); }
         else {
             e.playing = true; e.loops = c.op.LoopCount ? c.op.LoopCount : 1; if (e.loops == 255) e.loops = INFINITE;
-            if (!e.fx) PushEffect(e, false);
+            if (!e.fx || e.dirty) { PushEffect(e, e.dirty == 1); e.dirty = 0; }   // start with the latest parameters
             if (e.fx && !g_synthOwns) e.fx->Start(e.loops, c.op.EffectOp == EFF_SOLO ? DIES_SOLO : 0);
         }
         break;
     case C_FREE: ReleaseEffect(e); break;
     default: break;
     }
+}
+
+// Write each changed effect to the wheel once. While the bridge's own force feedback is driving the wheel,
+// FH6's changes are kept and written when FH6 takes over again.
+static void FlushEffects() {
+    if (!g_ffb || !g_devHasFfb || g_synthOwns) return;
+    for (auto& e : g_eff) if (e.used && e.dirty) { int d = e.dirty; e.dirty = 0; PushEffect(e, d == 1 && e.fx != nullptr); }
 }
 
 // ------------------------------------------------------------------ FH6 "Data Out" telemetry (UDP)
@@ -555,7 +575,7 @@ static LPDIRECTINPUTEFFECT MakeFx(const GUID& g, void* params, DWORD cb) {
     fx.dwDuration = INFINITE; fx.dwGain = 10000; fx.dwTriggerButton = DIEB_NOTRIGGER;
     fx.cAxes = 1; fx.rgdwAxes = axes; fx.rglDirection = dir; fx.cbTypeSpecificParams = cb; fx.lpvTypeSpecificParams = params;
     LPDIRECTINPUTEFFECT e = nullptr;
-    HRESULT hr = g_dev->CreateEffect(g, &fx, &e, nullptr);
+    HRESULT hr = g_ffb->CreateEffect(g, &fx, &e, nullptr);
     if (FAILED(hr)) { Log(L"synth CreateEffect failed 0x%08X", hr); return nullptr; }
     e->Start(1, 0);
     return e;
@@ -576,7 +596,7 @@ static void ReleaseSynthFx() {
         if (*p) { (*p)->Stop(); (*p)->Unload(); (*p)->Release(); *p = nullptr; }
 }
 static void ApplySynth(const SynthOut& o) {
-    if (!g_dev || !g_devHasFfb) return;
+    if (!g_ffb || !g_devHasFfb) return;
     int sg = g_cfg.ffbInvert ? -1 : 1;
     DICONDITION sp = Cond(o.spring), dm = Cond(o.damper);
     DICONSTANTFORCE cf = { (LONG)o.constant * sg };
@@ -593,14 +613,14 @@ static void ApplySynth(const SynthOut& o) {
 static void SetSynthOwns(bool own) {
     if (own == g_synthOwns) return;
     g_synthOwns = own;
-    if (!g_dev || !g_devHasFfb) return;
+    if (!g_ffb || !g_devHasFfb) return;
     if (own) {
         for (auto& e : g_eff) if (e.fx) e.fx->Stop();
         g_synthState = SynthState(); g_synthLast = SynthOut(); g_synthLast.spring = -1;
         Log(L"force feedback source -> bridge (telemetry)");
     } else {
         ReleaseSynthFx();
-        for (auto& e : g_eff) if (e.fx && e.playing) e.fx->Start(e.loops, 0);
+        for (auto& e : g_eff) if (e.used) { e.dirty = 2; if (e.fx) PushEffect(e, false); e.dirty = 0; if (e.fx && e.playing) e.fx->Start(e.loops, 0); }
         Log(L"force feedback source -> FH6");
     }
 }
@@ -640,13 +660,67 @@ static void SynthTick() {
 }
 
 static void CloseWheel() {
-    if (g_dev) {
-        ReleaseSynthFx(); g_synthOwns = false;
-        ReleaseAllEffects();
-        if (g_devHasFfb) g_dev->SendForceFeedbackCommand(DISFFC_RESET);
-        g_dev->Unacquire(); g_dev->Release(); g_dev = nullptr;
-        Log(L"wheel released");
+    g_wheelPresent = false;
+    if (g_dev) { g_dev->Unacquire(); g_dev->Release(); g_dev = nullptr; Log(L"wheel released"); }
+}
+
+static bool OpenFfb() {
+    if (g_ffb) return true;
+    GUID g = g_wheelGuid; if (!g_di || g == GUID_NULL) return false;
+    if (FAILED(g_di->CreateDevice(g, &g_ffb, nullptr))) { g_ffb = nullptr; return false; }
+    g_ffb->SetDataFormat(&c_dfDIJoystick2);
+    if (FAILED(g_ffb->SetCooperativeLevel(g_hwnd, DISCL_EXCLUSIVE | DISCL_BACKGROUND))) {
+        g_ffb->Release(); g_ffb = nullptr; g_devHasFfb = false; return false;
     }
+    DIPROPDWORD ac = {}; ac.diph.dwSize = sizeof(ac); ac.diph.dwHeaderSize = sizeof(DIPROPHEADER); ac.diph.dwHow = DIPH_DEVICE; ac.dwData = DIPROPAUTOCENTER_OFF;
+    g_ffb->SetProperty(DIPROP_AUTOCENTER, &ac.diph);
+    g_ffb->Acquire();
+    g_ffb->SendForceFeedbackCommand(DISFFC_RESET); g_ffb->SendForceFeedbackCommand(DISFFC_SETACTUATORSON);
+    g_devHasFfb = true;
+    Log(L"wheel opened for force feedback (exclusive)");
+    return true;
+}
+static void CloseFfb() {
+    if (!g_ffb) return;
+    ReleaseSynthFx(); g_synthOwns = false;
+    ReleaseAllEffects();
+    g_ffb->SendForceFeedbackCommand(DISFFC_RESET);
+    g_ffb->Unacquire(); g_ffb->Release(); g_ffb = nullptr; g_devHasFfb = false;
+    Log(L"force feedback released");
+}
+
+// Force feedback thread: owns g_ffb. Takes FH6's effects from the vJoy queue (coalesced), or runs the
+// telemetry-generated effects, and writes to the wheel without ever blocking steering input.
+static DWORD WINAPI FfbThread(LPVOID) {
+    CoInitializeEx(nullptr, COINIT_MULTITHREADED);
+    timeBeginPeriod(1);
+    int lastStrength = -1; bool lastMuted = false; DWORD lastTry = 0, lastAcq = 0;
+    std::vector<FfbCmd> batch; batch.reserve(4096);
+    while (!g_quit) {
+        bool want = g_bridgeOn && g_wheelPresent;
+        if (!want) {
+            if (g_ffb) CloseFfb();
+            g_srcShown = 0; lastStrength = -1;
+            { std::lock_guard<std::mutex> l(g_qMx); g_q.clear(); }
+            Sleep(20); continue;
+        }
+        if (!g_ffb && GetTickCount() - lastTry > 1000) { lastTry = GetTickCount(); if (OpenFfb()) lastStrength = -1; }
+        if (!g_ffb) { { std::lock_guard<std::mutex> l(g_qMx); g_q.clear(); } Sleep(20); continue; }
+        if (GetTickCount() - lastAcq > 500) { lastAcq = GetTickCount(); g_ffb->Acquire(); }
+        if (g_cfg.ffbStrength != lastStrength || g_ffbMuted != lastMuted) {
+            lastStrength = g_cfg.ffbStrength; lastMuted = g_ffbMuted; ApplyGain();
+            if (g_ffbMuted) g_ffb->SendForceFeedbackCommand(DISFFC_STOPALL);
+        }
+        batch.clear();
+        { std::lock_guard<std::mutex> l(g_qMx); batch.assign(g_q.begin(), g_q.end()); g_q.clear(); }
+        for (const FfbCmd& c : batch) HandleFfb(c);
+        FlushEffects();
+        SynthTick();
+        Sleep(2);
+    }
+    CloseFfb();
+    timeEndPeriod(1);
+    return 0;
 }
 
 // ------------------------------------------------------------------ vJoy
@@ -679,22 +753,16 @@ static DWORD WINAPI Worker(LPVOID) {
     CoInitializeEx(nullptr, COINIT_MULTITHREADED);
     timeBeginPeriod(1);
     int lastPov = -2; DWORD lastTry = 0;
-    int lastStrength = -1; bool lastMuted = false;
     // oscillation detector state
     LONG oscPrev = -1; int oscDir = 0; LONG oscTurn = -1; std::deque<DWORD> oscRev; DWORD lastSteerTrace = 0;
     while (!g_quit) {
-        if (g_cfg.ffbStrength != lastStrength || g_ffbMuted != lastMuted) {
-            lastStrength = g_cfg.ffbStrength; lastMuted = g_ffbMuted; ApplyGain();
-            if (g_ffbMuted && g_dev && g_devHasFfb) g_dev->SendForceFeedbackCommand(DISFFC_STOPALL);
-        }
         bool want = g_bridgeOn || g_setupActive || g_uiWantsInput;
         if (!want) { ReleaseAllKeys(); if (g_trace) fflush(g_trace); CloseWheel(); CloseVJoy(); { std::lock_guard<std::mutex> l(g_stateMx); g_wheelStatus = L"Wheel: released (bridge off)"; } Sleep(30); continue; }
         if (!g_dev && GetTickCount() - lastTry > 1000) {
             lastTry = GetTickCount();
             bool ok = OpenWheel();
             std::lock_guard<std::mutex> l(g_stateMx);
-            g_wheelStatus = ok ? (g_devHasFfb ? L"Wheel: PXN connected (force feedback OK)" : L"Wheel: PXN connected (NO exclusive access - close other wheel apps)") : L"Wheel: PXN not found - is it plugged in?";
-            if (ok) ApplyGain();
+            g_wheelStatus = ok ? L"Wheel: PXN connected" : L"Wheel: PXN not found - is it plugged in?";
         }
         if (g_bridgeOn) { if (!g_vjOwned) OpenVJoy(); } else CloseVJoy();
         if (g_dev) {
@@ -791,12 +859,6 @@ static DWORD WINAPI Worker(LPVOID) {
                 }
             }
         }
-        // apply force feedback from the game
-        for (int n = 0; n < 256; n++) {
-            FfbCmd c; { std::lock_guard<std::mutex> l(g_qMx); if (g_q.empty()) break; c = g_q.front(); g_q.pop_front(); }
-            if (g_bridgeOn) HandleFfb(c);
-        }
-        if (g_bridgeOn && g_dev && g_devHasFfb) SynthTick(); else g_srcShown = 0;
         Sleep(1);
     }
     CloseWheel(); CloseVJoy();

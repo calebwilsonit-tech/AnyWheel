@@ -793,6 +793,7 @@ static LRESULT CALLBACK WndProc(HWND h, UINT m, WPARAM wp, LPARAM lp) {
         g_hwnd = h;
         SetTimer(h, 1, 33, nullptr);
         CreateThread(nullptr, 0, Worker, nullptr, 0, nullptr);
+        CreateThread(nullptr, 0, FfbThread, nullptr, 0, nullptr);
         CreateThread(nullptr, 0, TeleThread, nullptr, 0, nullptr);
         CreateThread(nullptr, 0, RemoteThread, nullptr, 0, nullptr);
         CreateThread(nullptr, 0, DiscoveryThread, nullptr, 0, nullptr);

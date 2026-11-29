@@ -87,7 +87,7 @@ static inline SynthOut ComputeSynth(const Tele& t, float dtSec, int roadDetail, 
     const float kmh = t.speed * 3.6f;
 
     // ---- weight: heavier with speed, lighter when the front tyres slide (understeer) or are in the air
-    float spring = 1200.f + Clampf(kmh, 0.f, 160.f) / 160.f * 4800.f;
+    float spring = 2500.f + Clampf(kmh, 0.f, 160.f) / 160.f * 6500.f;   // 25% .. 90% of the wheel's centring force
     float cs = (std::fabs(t.combSlip[0]) + std::fabs(t.combSlip[1])) * 0.5f;
     float grip = cs <= 0.8f ? 1.f : std::max(0.3f, 1.f - (cs - 0.8f) * 0.8f);
     bool airborne = t.suspN[0] < 0.02f && t.suspN[1] < 0.02f;

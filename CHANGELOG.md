@@ -3,6 +3,15 @@
 AnyWheel uses [semantic versioning](https://semver.org). The Windows app and the Android app
 share one version number (the `VERSION` file) and are released together as `vX.Y.Z`.
 
+## 1.1.2
+- **Smooth steering**: force-feedback writes to the wheel take ~1 ms each and FH6 sends ~400 a second,
+  which held up steering input (updates arrived in steps, up to 375 ms apart) and made FH6's forces arrive
+  late, so the wheel pinned left or right. Steering is now read on its own connection and thread; force
+  feedback runs on a separate exclusive connection.
+- **Fewer FFB writes**: FH6's repeated, unchanged effect updates are skipped; each changed effect is written
+  once per 2 ms tick.
+- **Stronger generated force feedback**: the centring weight now ranges from 25% (parked) to 90% (fast)
+  instead of 12-60%, so it is no longer drowned out by road rumble.
 ## 1.1.1
 - **Force feedback from FH6 fixed**: FH6 now sends real steering forces (thanks to the vJoy wheel profile),
   but negative forces arrived from vJoy as large positive numbers, so every pull one way became a full-strength
