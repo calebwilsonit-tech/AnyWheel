@@ -5,6 +5,7 @@
 
 <p align="center">
   <a href="https://github.com/calebwilsonit-tech/AnyWheel/releases/latest"><b>Download for Windows</b></a> ·
+  <a href="#install-linux"><b>Linux</b></a> ·
   <a href="https://github.com/calebwilsonit-tech/AnyWheel/releases/latest/download/AnyWheel.apk"><b>Download for Android</b></a>
 </p>
 
@@ -34,6 +35,29 @@ same wheel works fine in other games. AnyWheel fixes that by giving FH6 a clean 
    and run it (it asks for admin rights - it needs them to switch HidHide and the virtual wheel).
 3. **Controls → Run setup wizard**, then **Drive → Launch Forza Horizon 6**.
 4. For generated force feedback, in FH6 set **Data Out: ON, IP 127.0.0.1, port 5300**.
+
+## Install (Linux)
+
+AnyWheel runs natively on Linux and does the same job for FH6 under Steam/Proton: a clean virtual
+wheel (uinput), the real wheel hidden from the game while the bridge is on, force feedback passed
+through or generated from Data Out, button mapping and the phone remote. No vJoy or HidHide needed.
+
+1. Install the build tools once (Arch/CachyOS: `sudo pacman -S --needed gtk4 libevdev curl pkgconf base-devel`;
+   Debian/Ubuntu: `sudo apt install g++ pkg-config libgtk-4-dev libevdev-dev libcurl4-openssl-dev`).
+2. Run `linux/install.sh` - it builds AnyWheel and adds it to your app menu (`~/.local/bin/AnyWheel`).
+3. If AnyWheel says the virtual wheel needs setting up, run once:
+   `sudo modprobe uinput && echo uinput | sudo tee /etc/modules-load.d/uinput.conf`
+   (and install `steam-devices` / `game-devices-udev` if `/dev/uinput` is still not accessible).
+4. **Controls → Run setup wizard**, then **Drive → Launch Forza Horizon 6**, and set Data Out to
+   **127.0.0.1 : 5300** in FH6 as on Windows.
+
+How the Windows pieces map: vJoy → a uinput virtual wheel with force feedback (it reports vJoy's USB ids so
+FH6 offers the same wheel profile); HidHide → an exclusive grab of the real wheel while the bridge is on (so,
+unlike HidHide, *every* program stops seeing the real wheel until you turn the bridge off); DirectInput →
+evdev. Settings live in `~/.config/AnyWheel`, logs in `~/.local/state/AnyWheel`. The kernel's
+`hid-universal-pidff` driver provides force feedback for the PXN V99 (Linux 6.15 or newer).
+
+Uninstall: `linux/install.sh --uninstall`.
 
 ## Android app
 
@@ -77,6 +101,15 @@ windows\build.cmd                         # -> windows\app\AnyWheel.exe
 powershell -File android\build.ps1        # -> dist\AnyWheel.apk (signs with a key in %USERPROFILE%\.anywheel)
 powershell -File tools\release.ps1        # builds both + checksums into dist\
 powershell -File tools\release.ps1 -Publish   # also tags vX.Y.Z and creates the GitHub release
+```
+
+Linux (GTK 4, libevdev, libcurl):
+
+```bash
+cmake -S linux -B linux/build && cmake --build linux/build   # or: linux/install.sh --build-only
+linux/build/anywheel_tests                                   # telemetry / force-feedback maths
+linux/build/sim_wheel linux/build/AnyWheel                   # end-to-end with a simulated PXN V99 (needs /dev/uinput)
+tools/release-linux.sh                                       # dist/AnyWheel-linux-x86_64 + .sha256 for the release
 ```
 
 The version lives in [`VERSION`](VERSION) and is shared by both apps; see [CHANGELOG.md](CHANGELOG.md).
