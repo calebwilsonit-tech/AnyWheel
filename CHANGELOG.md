@@ -3,6 +3,11 @@
 AnyWheel uses [semantic versioning](https://semver.org). The Windows app and the Android app
 share one version number (the `VERSION` file) and are released together as `vX.Y.Z`.
 
+## Unreleased
+- **Linux version** (`linux/`): native GTK 4 app with the same pages and features for FH6 under Steam/Proton.
+  A uinput virtual wheel with force feedback replaces vJoy, an exclusive grab of the real wheel replaces HidHide,
+  and the phone remote, telemetry force feedback, safety cutoff, button/key mapping and self-updater all work
+  the same. Tested end-to-end against a simulated PXN V99 (`linux/tests/sim_wheel.cpp`).
 ## 1.1.2
 - **Smooth steering**: force-feedback writes to the wheel take ~1 ms each and FH6 sends ~400 a second,
   which held up steering input (updates arrived in steps, up to 375 ms apart) and made FH6's forces arrive
